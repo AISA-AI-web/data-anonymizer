@@ -123,3 +123,33 @@ describe('re-identify several files at once', () => {
     expect(await zip.file('summary-reidentified.csv')!.async('string')).toContain('"Sara & ""Sasa"" <Khan>",Low');
   });
 });
+
+describe('the re-identified file’s name', () => {
+  it('turns codes in the file name into the names, without counting them', async () => {
+    const { reidentifiedName } = await import('./reidentify');
+    expect(reidentifiedName('STU-001 learning profile', key)).toBe('Ahmed Al Mansouri learning profile');
+    expect(reidentifiedName('stu_010', key)).toBe('Lina Haddad');
+    // Characters a file name cannot hold are dropped.
+    expect(reidentifiedName('Report STU-002', key)).toBe('Report Sara & Sasa Khan');
+    expect(reidentifiedName('Class report', key)).toBe('Class report-reidentified');
+    expect(reidentifiedName('STU-999 report', key)).toBe('STU-999 report-reidentified');
+
+    const out = await reidentifyFile('STU-010.docx', await makeDocx(para(run('STU-010 is ahead.'))), key);
+    expect(out.fileName).toBe('Lina Haddad.docx');
+    expect(out.stats.replaced).toBe(1);
+  });
+
+  it('numbers two files that end up with the same name in the zip', async () => {
+    const { reidentifyBatch, zipBatch } = await import('./batch');
+    const doc = () => makeDocx(para(run('STU-001.')));
+    const out = await reidentifyBatch(
+      [
+        { name: 'STU-001.docx', buffer: doc },
+        { name: 'stu-001.docx', buffer: doc },
+      ],
+      key,
+    );
+    const zip = await JSZip.loadAsync(await zipBatch(out.items));
+    expect(Object.keys(zip.files).sort()).toEqual(['Ahmed Al Mansouri (2).docx', 'Ahmed Al Mansouri.docx']);
+  });
+});

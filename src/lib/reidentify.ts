@@ -125,9 +125,22 @@ export function reidentifyText(text: string, key: KeyData): { text: string; stat
   return { text: r.replace(text), stats: r.stats };
 }
 
+/**
+ * The downloaded file's name. Codes in the name become the real names (STU-004 report → Ahmed Al Mansouri report),
+ * kept out of the counts on the results screen; a name without codes gets "-reidentified" so it does not
+ * overwrite the AI's file.
+ */
+export function reidentifiedName(base: string, key: KeyData): string {
+  const r = createReidentifier(key);
+  // Characters Windows and macOS do not allow in file names.
+  const named = r.replace(base, (s) => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim());
+  return r.stats.replaced > 0 ? named.trim() || base : `${base}-reidentified`;
+}
+
 export async function reidentifyFile(fileName: string, buffer: ArrayBuffer, key: KeyData): Promise<ReidentifiedFile> {
   const ext = fileName.includes('.') ? fileName.slice(fileName.lastIndexOf('.') + 1).toLowerCase() : 'txt';
-  const outName = `${baseName(fileName)}-reidentified.${ext}`;
+  const outBase = reidentifiedName(baseName(fileName), key);
+  const outName = `${outBase}.${ext}`;
   const r = createReidentifier(key);
 
   if (TEXT_EXTENSIONS.includes(ext)) {
@@ -161,7 +174,7 @@ export async function reidentifyFile(fileName: string, buffer: ArrayBuffer, key:
   if (loaded.format === 'xlsx') {
     const data = await tablesToXlsx(tables);
     return {
-      fileName: `${baseName(fileName)}-reidentified.xlsx`,
+      fileName: `${outBase}.xlsx`,
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       data,
       previewTable: tables[0].table,
