@@ -31,7 +31,7 @@ export function createReidentifier(key: KeyData) {
     lookup.set(`${m[1]}#${Number(m[2])}`, original);
   }
   const stats: ReidentifyStats = { replaced: 0, restored: new Set(), unknown: new Set() };
-  if (prefixes.size === 0) return { replace: (text: string) => text, stats };
+  if (prefixes.size === 0) return { replace: (text: string) => text, spans: (): CodeSpan[] => [], stats };
 
   const alternation = [...prefixes]
     .sort((a, b) => b.length - a.length)
@@ -39,22 +39,44 @@ export function createReidentifier(key: KeyData) {
     .join('|');
   const re = new RegExp(`(?<![A-Za-z0-9])(${alternation})([ _\\-–]?)(\\d+)(?![0-9])`, 'gi');
 
+  /** The original value for one code-like match, or undefined to leave it as it is (counted in the stats). */
+  const resolve = (match: string, prefix: string, separator: string, digits: string): string | undefined => {
+    // Without a dash/underscore, only accept full-width codes so "Age 12" or "Grade 9" are left alone.
+    if ((separator === '' || separator === ' ') && digits.length < 3) return undefined;
+    const id = `${prefix.toUpperCase()}#${Number(digits)}`;
+    const original = lookup.get(id);
+    if (original === undefined) {
+      if (digits.length >= 3) stats.unknown.add(match);
+      return undefined;
+    }
+    stats.replaced++;
+    stats.restored.add(id);
+    return original;
+  };
+
   const replace = (text: string, encode: (s: string) => string = (s) => s): string =>
     text.replace(re, (match, prefix: string, separator: string, digits: string) => {
-      // Without a dash/underscore, only accept full-width codes so "Age 12" or "Grade 9" are left alone.
-      if ((separator === '' || separator === ' ') && digits.length < 3) return match;
-      const id = `${prefix.toUpperCase()}#${Number(digits)}`;
-      const original = lookup.get(id);
-      if (original === undefined) {
-        if (digits.length >= 3) stats.unknown.add(match);
-        return match;
-      }
-      stats.replaced++;
-      stats.restored.add(id);
-      return encode(original);
+      const original = resolve(match, prefix, separator, digits);
+      return original === undefined ? match : encode(original);
     });
 
-  return { replace, stats };
+  /** Where the codes are in the text and what each one becomes, without changing the text. */
+  const spans = (text: string): CodeSpan[] => {
+    const found: CodeSpan[] = [];
+    for (const m of text.matchAll(re)) {
+      const original = resolve(m[0], m[1], m[2], m[3]);
+      if (original !== undefined) found.push({ start: m.index, end: m.index + m[0].length, value: original });
+    }
+    return found;
+  };
+
+  return { replace, spans, stats };
+}
+
+export interface CodeSpan {
+  start: number;
+  end: number;
+  value: string;
 }
 
 export type Reidentifier = ReturnType<typeof createReidentifier>;
@@ -77,9 +99,10 @@ function reidentifyJson(value: unknown, r: Reidentifier): unknown {
   return value;
 }
 
+export const DOC_EXTENSIONS = ['docx', 'docm'];
 export const TEXT_EXTENSIONS = ['txt', 'md', 'markdown', 'json', 'html', 'htm', 'xml'];
 export const SHEET_EXTENSIONS = ['csv', 'tsv', 'tab', 'xlsx', 'xlsm'];
-export const REIDENTIFY_ACCEPT = [...SHEET_EXTENSIONS, ...TEXT_EXTENSIONS].map((e) => '.' + e).join(',');
+export const REIDENTIFY_ACCEPT = [...SHEET_EXTENSIONS, ...DOC_EXTENSIONS, ...TEXT_EXTENSIONS].map((e) => '.' + e).join(',');
 
 export interface ReidentifiedFile {
   fileName: string;
@@ -117,6 +140,13 @@ export async function reidentifyFile(fileName: string, buffer: ArrayBuffer, key:
     }
     const mimeType = ext === 'json' ? 'application/json' : ext.startsWith('htm') ? 'text/html' : 'text/plain';
     return { fileName: outName, mimeType: `${mimeType};charset=utf-8`, data: out, previewText: out, stats: r.stats };
+  }
+
+  if (DOC_EXTENSIONS.includes(ext)) {
+    // Loaded only when needed: most people re-identify spreadsheets.
+    const { reidentifyDocx, DOCX_MIME } = await import('./docx');
+    const out = await reidentifyDocx(buffer, r);
+    return { fileName: outName, mimeType: DOCX_MIME, data: out.data, previewText: out.text, stats: r.stats };
   }
 
   const loaded = await readSpreadsheet(fileName, buffer);

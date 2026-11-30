@@ -98,8 +98,9 @@ export function ReidentifyFlow({ sessionKey, onKeyLoaded, openTutorial }: Props)
       <div className="eyebrow">Step 2 of the round trip</div>
       <h2 id="reid-heading">Re-identify the AI’s results</h2>
       <p className="lead">
-        Put the real names and IDs back into what the AI gave you. This works with spreadsheets (CSV, Excel), text and
-        Markdown files, or text you paste in.
+        Put the real names and IDs back into what the AI gave you. This works with spreadsheets (CSV, Excel), Word
+        documents (.docx), text and Markdown files, or text you paste in. Everything happens in this browser: the
+        AI never sees the names.
       </p>
       <p className="small muted help-line">
         First time?{' '}
@@ -203,7 +204,7 @@ export function ReidentifyFlow({ sessionKey, onKeyLoaded, openTutorial }: Props)
             <FileDrop
               accept={REIDENTIFY_ACCEPT}
               title={busy ? 'Working…' : 'Drop the AI’s output file here'}
-              hint="CSV, TSV, Excel (.xlsx), .txt, .md, .json or .html"
+              hint="Word (.docx), CSV, TSV, Excel (.xlsx), .txt, .md, .json or .html. A Google Doc: File → Download → Microsoft Word first."
               onFile={processFile}
             />
           ) : (

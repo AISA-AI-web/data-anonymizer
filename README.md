@@ -5,7 +5,7 @@ A web app that lets teachers use AI tools to analyse student spreadsheets **with
 1. **Anonymize.** Upload a CSV or Excel file. The app reads the column headings and suggests what to do with each column: replace names and IDs with codes like `STU-004`, remove emails, phone numbers, Emirates IDs and medical or SEN details, or reduce dates of birth to the year. You decide; the suggestions are only a starting point.
 2. **Check.** A review screen flags anything risky that is left: contact details still in the data, high-risk columns you chose to keep, and students who could be singled out by a combination of columns (for example, gender + nationality + section). A checklist must be completed before anything can be downloaded.
 3. **Share.** Download the anonymized file for the AI, plus a private **key file** (optionally locked with a passphrase) that records which code belongs to which student. The app also gives you instructions to paste into the AI so it keeps the codes intact.
-4. **Re-identify.** Bring the AI's answer back (a CSV/Excel/text file, or pasted text) with the key, and every code turns back into the real name.
+4. **Re-identify.** Bring the AI's answer back (a CSV/Excel file, a Word document, a text file, or pasted text) with the key, and every code turns back into the real name.
 
 Try it without real data: on the first screen, click **Try it with a made-up class list**.
 
@@ -81,7 +81,9 @@ src/
     fileio.ts       Read CSV/TSV/XLSX (auto-detects type, delimiter, encoding, header row); write CSV/XLSX
     detect.ts       Column classification from headings (English + Arabic) and value patterns
     anonymize.ts    Codes, removal, year-only dates, names inside comments, redaction of contact details
-    reidentify.ts   Swap codes back (tolerates AI changes like "stu_004"); CSV/XLSX/TXT/MD/JSON/HTML
+    reidentify.ts   Swap codes back (tolerates AI changes like "stu_004"); CSV/XLSX/DOCX/TXT/MD/JSON/HTML
+    docx.ts         Word documents: codes swapped in the text itself (also when Word split a code across runs),
+                    so formatting, tables, images and layout stay as they were
     keyfile.ts      Key file format and optional passphrase encryption
     risk.ts         Combination (re-identification) risk and leftover contact-detail checks
     policy.ts       Checklist, guidance text and public policy references
@@ -94,4 +96,5 @@ src/
 - Suggestions are automated and can be wrong or incomplete. Human judgement decides what is shared.
 - Names inside free text are caught only if they appear in a column you replace with codes. Nicknames, misspellings, siblings, staff and places are not caught.
 - Hidden rows and columns are included like any others. Excel formatting, formulas, cell comments and other sheets are not carried over (values only). Old `.xls` files must be saved as `.xlsx` first.
+- Word documents: the body, tables, text boxes, headers, footers, footnotes, comments and chart labels are re-identified. Old `.doc` files must be saved as `.docx` first. A chart's own data (the spreadsheet inside it, opened with *Edit Data*) keeps the codes, and so does text inside pictures.
 - AI tools sometimes change or invent codes. Unknown codes are flagged on the results screen.
