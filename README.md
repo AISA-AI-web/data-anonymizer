@@ -5,7 +5,7 @@ A web app that lets teachers use AI tools to analyse student spreadsheets **with
 1. **Anonymize.** Upload a CSV or Excel file. The app reads the column headings and suggests what to do with each column: replace names and IDs with codes like `STU-004`, remove emails, phone numbers, Emirates IDs and medical or SEN details, or reduce dates of birth to the year. You decide; the suggestions are only a starting point.
 2. **Check.** A review screen flags anything risky that is left: contact details still in the data, high-risk columns you chose to keep, and students who could be singled out by a combination of columns (for example, gender + nationality + section). A checklist must be completed before anything can be downloaded.
 3. **Share.** Download the anonymized file for the AI, plus a private **key file** (optionally locked with a passphrase) that records which code belongs to which student. The app also gives you instructions to paste into the AI so it keeps the codes intact.
-4. **Re-identify.** Bring the AI's answer back (a CSV/Excel file, a Word document, a text file, or pasted text) with the key, and every code turns back into the real name.
+4. **Re-identify.** Bring the AI's answer back (a CSV/Excel file, a Word document, a text file, or pasted text) with the key, and every code turns back into the real name. Several files made with the same key (say, one report per student) can be dropped at once and downloaded together as a .zip.
 
 Try it without real data: on the first screen, click **Try it with a made-up class list**.
 
@@ -82,6 +82,7 @@ src/
     detect.ts       Column classification from headings (English + Arabic) and value patterns
     anonymize.ts    Codes, removal, year-only dates, names inside comments, redaction of contact details
     reidentify.ts   Swap codes back (tolerates AI changes like "stu_004"); CSV/XLSX/DOCX/TXT/MD/JSON/HTML
+    batch.ts        Several files at once with one key, and the .zip of the results
     docx.ts         Word documents: codes swapped in the text itself (also when Word split a code across runs),
                     so formatting, tables, images and layout stay as they were
     keyfile.ts      Key file format and optional passphrase encryption

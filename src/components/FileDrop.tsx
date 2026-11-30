@@ -6,17 +6,23 @@ interface Props {
   title: string;
   hint: string;
   onFile: (file: File) => void;
+  /** With this, several files can be chosen or dropped at once (one file still goes to onFile). */
+  onFiles?: (files: File[]) => void;
 }
 
-export function FileDrop({ accept, title, hint, onFile }: Props) {
+export function FileDrop({ accept, title, hint, onFile, onFiles }: Props) {
+  const take = (list: FileList | null | undefined) => {
+    const files = [...(list ?? [])];
+    if (onFiles && files.length > 1) onFiles(files);
+    else if (files[0]) onFile(files[0]);
+  };
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
-    const file = e.dataTransfer.files[0];
-    if (file) onFile(file);
+    take(e.dataTransfer.files);
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -50,11 +56,11 @@ export function FileDrop({ accept, title, hint, onFile }: Props) {
         ref={input}
         type="file"
         accept={accept}
+        multiple={!!onFiles}
         className="visually-hidden"
         tabIndex={-1}
         onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) onFile(file);
+          take(e.target.files);
           e.target.value = '';
         }}
       />

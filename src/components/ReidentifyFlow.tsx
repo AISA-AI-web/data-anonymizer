@@ -10,6 +10,7 @@ import {
   type ReidentifyStats,
 } from '../lib/reidentify';
 import type { KeyData } from '../lib/types';
+import { reidentifyBatch, zipBatch, type BatchItem } from '../lib/batch';
 import { DataPreview } from './DataPreview';
 import { FileDrop } from './FileDrop';
 import { CopyIcon, DownloadIcon, KeyIcon } from './Icons';
@@ -23,7 +24,8 @@ interface Props {
 
 type Result =
   | { kind: 'file'; file: ReidentifiedFile; stats: ReidentifyStats }
-  | { kind: 'text'; text: string; stats: ReidentifyStats };
+  | { kind: 'text'; text: string; stats: ReidentifyStats }
+  | { kind: 'batch'; items: BatchItem[]; stats: ReidentifyStats };
 
 export function ReidentifyFlow({ sessionKey, onKeyLoaded, openTutorial }: Props) {
   const [key, setKey] = useState<KeyData | null>(sessionKey);
@@ -36,6 +38,7 @@ export function ReidentifyFlow({ sessionKey, onKeyLoaded, openTutorial }: Props)
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
 
   async function loadKeyFile(file: File) {
     setKeyError(null);
@@ -80,6 +83,34 @@ export function ReidentifyFlow({ sessionKey, onKeyLoaded, openTutorial }: Props)
       setResult({ kind: 'file', file: out, stats: out.stats });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That file could not be read.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function processFiles(files: File[]) {
+    if (!key) return;
+    setError(null);
+    setResult(null);
+    setBusy(true);
+    setProgress(`0 of ${files.length}`);
+    try {
+      const out = await reidentifyBatch(
+        files.map((f) => ({ name: f.name, buffer: () => f.arrayBuffer() })),
+        key,
+        (done, total) => setProgress(`${done} of ${total}`),
+      );
+      setResult({ kind: 'batch', items: out.items, stats: out.stats });
+    } finally {
+      setBusy(false);
+      setProgress(null);
+    }
+  }
+
+  async function downloadAll(items: BatchItem[]) {
+    setBusy(true);
+    try {
+      downloadFile(await zipBatch(items), 'reidentified-files.zip', 'application/zip');
     } finally {
       setBusy(false);
     }
@@ -203,9 +234,10 @@ export function ReidentifyFlow({ sessionKey, onKeyLoaded, openTutorial }: Props)
           ) : mode === 'file' ? (
             <FileDrop
               accept={REIDENTIFY_ACCEPT}
-              title={busy ? 'Working…' : 'Drop the AI’s output file here'}
-              hint="Word (.docx), CSV, TSV, Excel (.xlsx), .txt, .md, .json or .html. A Google Doc: File → Download → Microsoft Word first."
+              title={busy ? `Working…${progress ? ` ${progress}` : ''}` : 'Drop the AI’s output files here'}
+              hint="One file or many at once (all with this key). Word (.docx), CSV, TSV, Excel (.xlsx), .txt, .md, .json or .html. A Google Doc: File → Download → Microsoft Word first."
               onFile={processFile}
+              onFiles={processFiles}
             />
           ) : (
             <div className="stack">
@@ -235,7 +267,9 @@ export function ReidentifyFlow({ sessionKey, onKeyLoaded, openTutorial }: Props)
           <div className="card stack">
             <h3>3. Result</h3>
             <ResultSummary stats={result.stats} />
-            {result.kind === 'file' ? (
+            {result.kind === 'batch' ? (
+              <BatchList items={result.items} busy={busy} onDownloadAll={() => void downloadAll(result.items)} />
+            ) : result.kind === 'file' ? (
               <>
                 {result.file.previewTable ? (
                   <DataPreview table={result.file.previewTable} maxRows={10} />
@@ -311,6 +345,62 @@ function ResultSummary({ stats }: { stats: ReidentifyStats }) {
             come from a different batch. Treat any results attached to them with caution.
           </p>
         </Notice>
+      )}
+    </div>
+  );
+}
+
+function BatchList({ items, busy, onDownloadAll }: { items: BatchItem[]; busy: boolean; onDownloadAll: () => void }) {
+  const done = items.filter((i) => i.result);
+  const failed = items.length - done.length;
+  return (
+    <div className="stack">
+      {failed > 0 && (
+        <Notice tone="danger" title={`${failed} of ${items.length} files could not be used`}>
+          <p>They are marked below and left out of the download. The other files are fine.</p>
+        </Notice>
+      )}
+      <div className="table-wrap">
+        <table className="preview">
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Codes replaced</th>
+              <th>Codes not in the key</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item, i) => (
+              <tr key={i}>
+                <td>{item.source}</td>
+                {item.result ? (
+                  <>
+                    <td>{item.result.stats.replaced.toLocaleString()}</td>
+                    <td>{item.result.stats.unknown.size ? [...item.result.stats.unknown].join(', ') : '–'}</td>
+                    <td>
+                      <button
+                        className="link-btn small"
+                        onClick={() => downloadFile(item.result!.data, item.result!.fileName, item.result!.mimeType)}
+                      >
+                        Download
+                      </button>
+                    </td>
+                  </>
+                ) : (
+                  <td colSpan={3}>{item.error}</td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {done.length > 0 && (
+        <div>
+          <button className="btn" disabled={busy} onClick={onDownloadAll}>
+            <DownloadIcon /> {busy ? 'Preparing…' : `Download all ${done.length} files (.zip)`}
+          </button>
+        </div>
       )}
     </div>
   );

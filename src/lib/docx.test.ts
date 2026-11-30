@@ -92,3 +92,34 @@ describe('re-identify a Word document', () => {
     await expect(reidentifyFile('notes.docx', notWord, key)).rejects.toThrow(/not a Word document/);
   });
 });
+
+describe('re-identify several files at once', () => {
+  it('re-identifies each file with the same key, keeps going past a bad file, and zips the results', async () => {
+    const { reidentifyBatch, zipBatch } = await import('./batch');
+    const files = [
+      { name: 'Student 1.docx', buffer: () => makeDocx(para(run('Report for STU-001.'))) },
+      { name: 'Student 2.docx', buffer: () => makeDocx(para(run('Report for STU-010 (and STU-777).'))) },
+      { name: 'broken.docx', buffer: async () => new TextEncoder().encode('hello').buffer as ArrayBuffer },
+      { name: 'Student 1.docx', buffer: () => makeDocx(para(run('Again STU-001.'))) },
+      { name: 'summary.csv', buffer: async () => new TextEncoder().encode('Student,Risk\r\nSTU-002,Low\r\n').buffer as ArrayBuffer },
+    ];
+    const progress: string[] = [];
+    const out = await reidentifyBatch(files, key, (done, total) => progress.push(`${done}/${total}`));
+    expect(progress).toEqual(['1/5', '2/5', '3/5', '4/5', '5/5']);
+    expect(out.items.map((i) => i.result?.stats.replaced ?? i.error)).toEqual([1, 1, expect.stringMatching(/could not be opened/), 1, 1]);
+    expect(out.stats.replaced).toBe(4);
+    expect(out.stats.restored.size).toBe(3);
+    expect([...out.stats.unknown]).toEqual(['STU-777']);
+
+    const zip = await JSZip.loadAsync(await zipBatch(out.items));
+    expect(Object.keys(zip.files).sort()).toEqual([
+      'Student 1-reidentified (2).docx',
+      'Student 1-reidentified.docx',
+      'Student 2-reidentified.docx',
+      'summary-reidentified.csv',
+    ]);
+    const inner = await JSZip.loadAsync(await zip.file('Student 1-reidentified (2).docx')!.async('arraybuffer'));
+    expect(await inner.file('word/document.xml')!.async('string')).toContain('Again Ahmed Al Mansouri.');
+    expect(await zip.file('summary-reidentified.csv')!.async('string')).toContain('"Sara & ""Sasa"" <Khan>",Low');
+  });
+});
