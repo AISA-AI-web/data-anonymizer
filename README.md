@@ -9,7 +9,29 @@ A web app that lets teachers use AI tools to analyse student spreadsheets **with
 
 Try it without real data: on the first screen, click **Try it with a made-up class list**.
 
+### Anonymizing text
+
+On **1. Anonymize**, choose **Text** to anonymize a report, an email, notes or a student's writing instead of a spreadsheet:
+
+1. **Paste** the text (up to 200,000 characters). Email addresses, phone numbers and Emirates ID numbers can be hidden too.
+2. **Check the names.** A language model that runs in the browser reads the grammar of each sentence and marks the names it finds, each with its reason (after a title, from the words around it, recognised by the model, a common first name, or – shown amber, to check – a capitalised word mid-sentence). Click a marked word that is not a name; click any other capitalised word, or type a name, to hide it.
+3. **Lock & share.** Every person gets one code (`PERSON-001`; "Omar" and "Omar Al Hashimi" are the same person, and a first name two people share gets its own code). Save the key, locked with a passphrase, and copy the anonymized text with the instructions for the AI.
+
+To **unlock**, open **2. Re-identify / unlock**, load the key and its passphrase, and paste the anonymized text or the AI's answer. A short form of a name comes back as the full name it was linked to.
+
+The model is [compromise](https://github.com/spencermountain/compromise) (MIT licence): an English part-of-speech tagger with a lexicon of about 24,000 words and names, bundled with the app and loaded only when the Text screen first looks for names. `src/lib/names.ts` adds what it misses in a school in the UAE: Arabic, South Asian, African and East Asian first names, name particles (*bin*, *bint*, *Al-*), titles, family and class words ("my son …"), and words that are never names (subjects, places in the UAE, tools).
+
 New users can watch the **Video tutorial** or open the step-by-step **[user guide (PDF)](public/user-guide.pdf)**, both from buttons in the app's header. The guide uses only made-up student data.
+
+New users can watch the **Video tutorial** or open the step-by-step **[user guide (PDF)](public/user-guide.pdf)**, both from buttons in the app's header. The guide uses only made-up student data.
+
+## Languages
+
+The app is available in **English** and **Arabic**. Choose a language with the English | العربية toggle in the top-right corner of the header (it stays in that corner in both languages); the whole interface changes, including the checklist, the guidance and the instructions to paste into the AI, and Arabic is laid out right to left. The choice is remembered in that browser. On a first visit the app follows the browser's language, so a browser set to Arabic opens in Arabic.
+
+- The instructions for the AI are written in the chosen language, on the assumption that the conversation with the AI is too. They ask the AI to keep codes in English letters and digits, and codes the AI writes with Arabic-Indic digits (`STU-٠٠٤`) are still recognised when names are put back.
+- The video tutorial and the user guide PDF are in English only; the Arabic interface says so next to their links.
+- Your data, file names and the anonymized file are never translated.
 
 ## Privacy model
 
@@ -17,6 +39,7 @@ New users can watch the **Video tutorial** or open the step-by-step **[user guid
 - The built page has a Content Security Policy with `connect-src 'none'`, so the browser itself blocks the page from sending data anywhere, even if a bug or a dependency tried to.
 - Fonts are bundled with the app, so no requests go to Google Fonts or any other CDN.
 - The video tutorial is played by Google Drive's embedded player. It loads only when someone presses play, and the security policy allows frames from `drive.google.com` and nowhere else. The player is a separate, isolated page, so it cannot see anything in the app. The video's address is `TUTORIAL_VIDEO` in `src/lib/policy.ts`.
+- The only thing saved in the browser is display settings (the chosen language, and whether the "Start here" panel is hidden).
 - The key exists only in the tab's memory and in the file you download. If you set a passphrase, the key file is encrypted with AES-256-GCM using a key derived from the passphrase (PBKDF2-SHA-256, 600,000 iterations) through the browser's Web Crypto API.
 - Codes are assigned in random order, so `STU-001` does not reveal alphabetical or list position. Output file names are neutral, because original file names often contain a student's or class's name.
 
@@ -24,7 +47,7 @@ This is **pseudonymization**, not full anonymization: whoever holds the key can 
 
 ## Policies, and keeping confidential documents private
 
-The guidance in the app (`src/lib/policy.ts`) is written in our own words and cites only **public** sources:
+The guidance in the app (`src/i18n/en.tsx` and its Arabic translation `src/i18n/ar.tsx`, with links in `src/lib/policy.ts`) is written in our own words and cites only **public** sources:
 
 - [ADEK School Digital Policy v1.1](https://www.adek.gov.ae/-/media/Project/TAMM/ADEK/Policies/School-Policies/Health-safety-and-wellbeing/ADEK_S_Digital-Policy_EN.pdf), mainly the definition of personal information and sections 4.1, 5.5, 6.1 and 7.1
 - [UAE Federal Decree-Law No. 45 of 2021 on the Protection of Personal Data (PDPL)](https://uaelegislation.gov.ae/en/legislations/1972)
@@ -81,14 +104,20 @@ src/
     fileio.ts       Read CSV/TSV/XLSX (auto-detects type, delimiter, encoding, header row); write CSV/XLSX
     detect.ts       Column classification from headings (English + Arabic) and value patterns
     anonymize.ts    Codes, removal, year-only dates, names inside comments, redaction of contact details
+    findNames.ts    Names in free text: the compromise language model plus the rules in names.ts
+    anonymizeText.ts  Text → PERSON/EMAIL/PHONE/IDNUM codes and the key
     reidentify.ts   Swap codes back (tolerates AI changes like "stu_004"); CSV/XLSX/DOCX/TXT/MD/JSON/HTML
     batch.ts        Several files at once with one key, and the .zip of the results
     docx.ts         Word documents: codes swapped in the text itself (also when Word split a code across runs),
                     so formatting, tables, images and layout stay as they were
     keyfile.ts      Key file format and optional passphrase encryption
     risk.ts         Combination (re-identification) risk and leftover contact-detail checks
-    policy.ts       Checklist, guidance text and public policy references
+    policy.ts       Checklist structure and public policy links
     sample.ts       Made-up class list for demos
+  i18n/
+    en.tsx          English text: every message, the guidance and the AI instructions
+    ar.tsx          Arabic text (must have every message in en.tsx; the type checker and tests enforce it)
+    index.tsx       Language switch state, browser-language default, translated error messages
   components/       React UI
 ```
 
@@ -96,6 +125,7 @@ src/
 
 - Suggestions are automated and can be wrong or incomplete. Human judgement decides what is shared.
 - Names inside free text are caught only if they appear in a column you replace with codes. Nicknames, misspellings, siblings, staff and places are not caught.
+- In pasted text, names are found by an English language model and rules, not by knowing who is in the class: names in lower case or in Arabic script, nicknames and unusual spellings can be missed, and an ordinary capitalised word can be taken for a name. The Check screen is there to correct both.
 - Hidden rows and columns are included like any others. Excel formatting, formulas, cell comments and other sheets are not carried over (values only). Old `.xls` files must be saved as `.xlsx` first.
 - Word documents: the body, tables, text boxes, headers, footers, footnotes, comments and chart labels are re-identified. Old `.doc` files must be saved as `.docx` first. A chart's own data (the spreadsheet inside it, opened with *Edit Data*) keeps the codes, and so does text inside pictures.
 - AI tools sometimes change or invent codes. Unknown codes are flagged on the results screen.

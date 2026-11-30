@@ -5,7 +5,8 @@ export interface BatchItem {
   /** The name of the file that was dropped. */
   source: string;
   result?: ReidentifiedFile;
-  error?: string;
+  /** Kept as it is, so its message follows the chosen language. */
+  error?: unknown;
 }
 
 export interface BatchResult {
@@ -30,7 +31,7 @@ export async function reidentifyBatch(
       result.stats.restored.forEach((id) => stats.restored.add(id));
       result.stats.unknown.forEach((code) => stats.unknown.add(code));
     } catch (e) {
-      items.push({ source: file.name, error: e instanceof Error ? e.message : 'That file could not be read.' });
+      items.push({ source: file.name, error: e ?? new Error('unreadable') });
     }
     onProgress?.(items.length, files.length);
   }

@@ -83,13 +83,13 @@ describe('re-identify a Word document', () => {
   });
 
   it('says so when the file is not a Word document', async () => {
-    await expect(reidentifyFile('notes.docx', new TextEncoder().encode('hello').buffer as ArrayBuffer, key)).rejects.toThrow(
-      /could not be opened/,
-    );
+    await expect(reidentifyFile('notes.docx', new TextEncoder().encode('hello').buffer as ArrayBuffer, key)).rejects.toMatchObject({
+      code: 'invalidDocx',
+    });
     const zip = new JSZip();
     zip.file('xl/workbook.xml', '<workbook/>');
     const notWord = await zip.generateAsync({ type: 'arraybuffer' });
-    await expect(reidentifyFile('notes.docx', notWord, key)).rejects.toThrow(/not a Word document/);
+    await expect(reidentifyFile('notes.docx', notWord, key)).rejects.toMatchObject({ code: 'notDocx' });
   });
 });
 
@@ -106,7 +106,7 @@ describe('re-identify several files at once', () => {
     const progress: string[] = [];
     const out = await reidentifyBatch(files, key, (done, total) => progress.push(`${done}/${total}`));
     expect(progress).toEqual(['1/5', '2/5', '3/5', '4/5', '5/5']);
-    expect(out.items.map((i) => i.result?.stats.replaced ?? i.error)).toEqual([1, 1, expect.stringMatching(/could not be opened/), 1, 1]);
+    expect(out.items.map((i) => i.result?.stats.replaced ?? (i.error as { code: string }).code)).toEqual([1, 1, 'invalidDocx', 1, 1]);
     expect(out.stats.replaced).toBe(4);
     expect(out.stats.restored.size).toBe(3);
     expect([...out.stats.unknown]).toEqual(['STU-777']);

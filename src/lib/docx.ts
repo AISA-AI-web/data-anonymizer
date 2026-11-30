@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { UnsupportedFileError } from './fileio';
 import type { CodeSpan, Reidentifier } from './reidentify';
 
 export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -18,10 +19,10 @@ export async function reidentifyDocx(buffer: ArrayBuffer, r: Reidentifier): Prom
   try {
     zip = await JSZip.loadAsync(buffer);
   } catch {
-    throw new Error('That Word file could not be opened. Save it as a .docx file (Word or Google Docs: File → Download → Microsoft Word) and try again.');
+    throw new UnsupportedFileError('invalidDocx', 'That Word file could not be opened.');
   }
   const main = zip.file('word/document.xml');
-  if (!main) throw new Error('That file is not a Word document (.docx). Save it as a .docx file and try again.');
+  if (!main) throw new UnsupportedFileError('notDocx', 'That file is not a Word document (.docx).');
 
   let preview = '';
   for (const name of Object.keys(zip.files).sort(partOrder)) {
